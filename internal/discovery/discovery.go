@@ -22,9 +22,15 @@ import (
 type compiledProcessRule struct {
 	rule                            config.ProcessRule
 	comm, cmdline, include, exclude *regexp.Regexp
+	processNameRules                []compiledProcessNameRule
 	extractors                      []model.AttributeExtractor
 	traceIDExtractor                *regexp.Regexp
 	dropLevels                      map[string]struct{}
+}
+
+type compiledProcessNameRule struct {
+	name    string
+	pattern *regexp.Regexp
 }
 
 type compiledFileRule struct {
@@ -61,6 +67,9 @@ func New(cfg config.SourcesConfig, cacheTTL time.Duration, logger *logging.Logge
 			return nil, err
 		}
 		if compiled.exclude, err = optionalRegexp(rule.ExcludeRegex); err != nil {
+			return nil, err
+		}
+		if compiled.processNameRules, err = compileProcessNameRules(rule.ProcessNameRules); err != nil {
 			return nil, err
 		}
 		if compiled.extractors, err = compileExtractors(rule.Extractors); err != nil {
@@ -136,7 +145,7 @@ func (d *Discovery) discoverProcess(ctx context.Context, p *process.Process) ([]
 	for _, rule := range d.processRules {
 		if rule.comm == nil || rule.comm.MatchString(comm) {
 			nameMatched = append(nameMatched, rule)
-			needsCmdline = needsCmdline || rule.cmdline != nil
+			needsCmdline = needsCmdline || rule.cmdline != nil || len(rule.processNameRules) > 0
 		}
 	}
 	if len(nameMatched) == 0 {
@@ -172,9 +181,14 @@ func (d *Discovery) discoverProcess(ctx context.Context, p *process.Process) ([]
 				continue
 			}
 			attrs := clone(rule.rule.Attributes)
+			displayName := extractProcessDisplayName(cmdline, rule.processNameRules, comm)
 			attrs["process.pid"] = fmt.Sprintf("%d", p.Pid)
 			attrs["process.name"] = comm
+			attrs["process.display_name"] = displayName
 			attrs["process.command_line"] = cmdline
+			if _, configured := attrs["service.name"]; len(rule.processNameRules) > 0 && !configured {
+				attrs["service.name"] = displayName
+			}
 			out = append(out, model.FileTarget{Path: sourcePath, ReportedPath: path, SourceType: "process", Rule: rule.rule.Name, StartAt: startAt(rule.rule.StartAt), Multiline: multiline(rule.rule.Multiline), Attributes: attrs, Extractors: rule.extractors, TraceIDExtractor: rule.traceIDExtractor, TraceIDCompletion: rule.rule.TraceID.Completion, DropLevels: rule.dropLevels})
 			count++
 			if rule.rule.MaxFiles > 0 && count >= rule.rule.MaxFiles {
@@ -183,6 +197,31 @@ func (d *Discovery) discoverProcess(ctx context.Context, p *process.Process) ([]
 		}
 	}
 	return out, nil
+}
+
+func compileProcessNameRules(values []config.ProcessNameRuleConfig) ([]compiledProcessNameRule, error) {
+	out := make([]compiledProcessNameRule, 0, len(values))
+	for _, value := range values {
+		pattern, err := regexp.Compile(value.Pattern)
+		if err != nil {
+			return nil, fmt.Errorf("compile process name rule %q: %w", value.Name, err)
+		}
+		out = append(out, compiledProcessNameRule{name: value.Name, pattern: pattern})
+	}
+	return out, nil
+}
+
+func extractProcessDisplayName(cmdline string, rules []compiledProcessNameRule, fallback string) string {
+	for _, rule := range rules {
+		matches := rule.pattern.FindStringSubmatch(cmdline)
+		if len(matches) < 2 {
+			continue
+		}
+		if name := strings.TrimSpace(matches[1]); name != "" {
+			return name
+		}
+	}
+	return fallback
 }
 
 // resolveProcessFile 优先通过目标进程的 root 解析其挂载命名空间内路径。

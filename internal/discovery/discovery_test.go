@@ -3,6 +3,7 @@ package discovery
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"log-collector/internal/model"
@@ -22,6 +23,33 @@ func TestResolveProcessFileUsesTargetMountNamespace(t *testing.T) {
 	got, ok := resolveProcessFile(procRoot, 123, openedPath)
 	if !ok || got != want {
 		t.Fatalf("resolveProcessFile() = (%q, %v), want (%q, true)", got, ok, want)
+	}
+}
+
+func TestExtractProcessDisplayNameUsesFirstMatchingRule(t *testing.T) {
+	rules := []compiledProcessNameRule{
+		{name: "spring", pattern: regexp.MustCompile(`(?:^|\s)-Dspring\.application\.name=([^\s]+)`)},
+		{name: "jar", pattern: regexp.MustCompile(`(?:^|\s)-jar\s+(?:[^\s]*/)?([^/\s]+)\.jar(?:\s|$)`)},
+	}
+	cmdline := "java -Dspring.application.name=guanyun-auth -jar /app/fallback.jar"
+	if got := extractProcessDisplayName(cmdline, rules, "java"); got != "guanyun-auth" {
+		t.Fatalf("process display name = %q, want guanyun-auth", got)
+	}
+}
+
+func TestExtractProcessDisplayNameFromExecutableJar(t *testing.T) {
+	rules := []compiledProcessNameRule{
+		{name: "jar", pattern: regexp.MustCompile(`(?:^|\s)-jar\s+(?:[^\s]*/)?([^/\s]+)\.jar(?:\s|$)`)},
+	}
+	if got := extractProcessDisplayName("java -jar /app/apm-dc-frontend.jar", rules, "java"); got != "apm-dc-frontend" {
+		t.Fatalf("process display name = %q, want apm-dc-frontend", got)
+	}
+}
+
+func TestExtractProcessDisplayNameFallsBackToComm(t *testing.T) {
+	rules := []compiledProcessNameRule{{name: "spring", pattern: regexp.MustCompile(`-Dspring\.application\.name=([^\s]+)`)}}
+	if got := extractProcessDisplayName("java com.example.Application", rules, "java"); got != "java" {
+		t.Fatalf("process display name = %q, want java", got)
 	}
 }
 

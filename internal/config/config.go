@@ -72,18 +72,25 @@ type SourcesConfig struct {
 // ProcessRule 定义“通过 gopsutil 匹配进程，再从进程打开文件中发现日志”的规则。
 // CommRegex 与 CmdlineRegex 同时配置时采用 AND 关系。
 type ProcessRule struct {
-	Name         string                     `yaml:"name"`
-	CommRegex    string                     `yaml:"comm_regex"`
-	CmdlineRegex string                     `yaml:"cmdline_regex"`
-	IncludeRegex string                     `yaml:"include_regex"`
-	ExcludeRegex string                     `yaml:"exclude_regex"`
-	MaxFiles     int                        `yaml:"max_files"`
-	StartAt      string                     `yaml:"start_at"`
-	Multiline    MultilineConfig            `yaml:"multiline"`
-	Attributes   map[string]string          `yaml:"attributes"`
-	Extractors   []AttributeExtractorConfig `yaml:"attribute_extractors"`
-	TraceID      TraceIDExtractorConfig     `yaml:"trace_id_extractor"`
-	DropLevels   []string                   `yaml:"drop_levels"`
+	Name             string                     `yaml:"name"`
+	CommRegex        string                     `yaml:"comm_regex"`
+	CmdlineRegex     string                     `yaml:"cmdline_regex"`
+	ProcessNameRules []ProcessNameRuleConfig    `yaml:"process_name_rules"`
+	IncludeRegex     string                     `yaml:"include_regex"`
+	ExcludeRegex     string                     `yaml:"exclude_regex"`
+	MaxFiles         int                        `yaml:"max_files"`
+	StartAt          string                     `yaml:"start_at"`
+	Multiline        MultilineConfig            `yaml:"multiline"`
+	Attributes       map[string]string          `yaml:"attributes"`
+	Extractors       []AttributeExtractorConfig `yaml:"attribute_extractors"`
+	TraceID          TraceIDExtractorConfig     `yaml:"trace_id_extractor"`
+	DropLevels       []string                   `yaml:"drop_levels"`
+}
+
+// ProcessNameRuleConfig 按配置顺序从进程命令行的第一个捕获组提取业务进程名。
+type ProcessNameRuleConfig struct {
+	Name    string `yaml:"name"`
+	Pattern string `yaml:"pattern"`
 }
 
 // FileRule 定义基于文件 glob 的日志源，同时用于普通文件和容器标准输出。
@@ -283,6 +290,9 @@ func (c Config) Validate() error {
 				}
 			}
 		}
+		if err := validateProcessNameRules(r.ProcessNameRules); err != nil {
+			return fmt.Errorf("process rule %q: %w", r.Name, err)
+		}
 		if err := validateAttributeExtractors(r.Extractors); err != nil {
 			return fmt.Errorf("process rule %q: %w", r.Name, err)
 		}
@@ -320,6 +330,27 @@ func (c Config) Validate() error {
 			if err := validateDropLevels(r.DropLevels); err != nil {
 				return fmt.Errorf("file rule %q: %w", r.Name, err)
 			}
+		}
+	}
+	return nil
+}
+
+func validateProcessNameRules(rules []ProcessNameRuleConfig) error {
+	names := make(map[string]struct{}, len(rules))
+	for _, rule := range rules {
+		if strings.TrimSpace(rule.Name) == "" || strings.TrimSpace(rule.Pattern) == "" {
+			return errors.New("process name rule name and pattern are required")
+		}
+		if _, exists := names[rule.Name]; exists {
+			return fmt.Errorf("duplicate process name rule name %q", rule.Name)
+		}
+		names[rule.Name] = struct{}{}
+		compiled, err := regexp.Compile(rule.Pattern)
+		if err != nil {
+			return fmt.Errorf("process name rule %q has invalid pattern: %w", rule.Name, err)
+		}
+		if compiled.NumSubexp() < 1 {
+			return fmt.Errorf("process name rule %q pattern must contain a capture group", rule.Name)
 		}
 	}
 	return nil

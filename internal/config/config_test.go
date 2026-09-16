@@ -43,6 +43,48 @@ func TestLoadParsesCustomExportEndpoint(t *testing.T) {
 	}
 }
 
+func TestLoadParsesProcessNameRules(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	content := []byte(`
+sources:
+  processes:
+    - name: all-java-processes
+      comm_regex: '^java$'
+      process_name_rules:
+        - name: spring-application-name
+          pattern: '(?:^|\s)-Dspring\.application\.name=([^\s]+)'
+        - name: executable-jar
+          pattern: '(?:^|\s)-jar\s+(?:[^\s]*/)?([^/\s]+)\.jar(?:\s|$)'
+      include_regex: '^/data/tingyun/logs/[^/]+/.*-error\.log$'
+export:
+  endpoint: http://localhost:4318
+`)
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Sources.Processes) != 1 {
+		t.Fatalf("process rules = %d, want 1", len(cfg.Sources.Processes))
+	}
+	rules := cfg.Sources.Processes[0].ProcessNameRules
+	if len(rules) != 2 {
+		t.Fatalf("process name rules = %d, want 2", len(rules))
+	}
+	if rules[0].Name != "spring-application-name" || rules[1].Name != "executable-jar" {
+		t.Fatalf("process name rule order = [%q, %q], want [spring-application-name, executable-jar]", rules[0].Name, rules[1].Name)
+	}
+	if rules[0].Pattern != `(?:^|\s)-Dspring\.application\.name=([^\s]+)` {
+		t.Fatalf("spring process name pattern = %q", rules[0].Pattern)
+	}
+	if rules[1].Pattern != `(?:^|\s)-jar\s+(?:[^\s]*/)?([^/\s]+)\.jar(?:\s|$)` {
+		t.Fatalf("jar process name pattern = %q", rules[1].Pattern)
+	}
+}
+
 func TestRejectsInvalidMultilineStartPattern(t *testing.T) {
 	cfg := defaults()
 	cfg.Export.Endpoint = "http://localhost:4318"
@@ -67,6 +109,33 @@ func TestRejectsAttributeExtractorWithoutCaptureGroup(t *testing.T) {
 	cfg := defaults()
 	cfg.Export.Endpoint = "http://localhost:4318"
 	cfg.Sources.Files = []FileRule{{Name: "x", Include: []string{"*.log"}, Extractors: []AttributeExtractorConfig{{Key: "request.id", Pattern: `request_id=\S+`}}}}
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected validation error")
+	}
+}
+
+func TestRejectsProcessNameRuleWithoutCaptureGroup(t *testing.T) {
+	cfg := defaults()
+	cfg.Export.Endpoint = "http://localhost:4318"
+	cfg.Sources.Processes = []ProcessRule{{
+		Name: "java", CommRegex: `^java$`, IncludeRegex: `\.log$`,
+		ProcessNameRules: []ProcessNameRuleConfig{{Name: "jar", Pattern: `-jar\s+\S+\.jar`}},
+	}}
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected validation error")
+	}
+}
+
+func TestRejectsDuplicateProcessNameRuleName(t *testing.T) {
+	cfg := defaults()
+	cfg.Export.Endpoint = "http://localhost:4318"
+	cfg.Sources.Processes = []ProcessRule{{
+		Name: "java", CommRegex: `^java$`, IncludeRegex: `\.log$`,
+		ProcessNameRules: []ProcessNameRuleConfig{
+			{Name: "application", Pattern: `-Dapp=([^\s]+)`},
+			{Name: "application", Pattern: `-jar\s+([^\s]+)`},
+		},
+	}}
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("expected validation error")
 	}

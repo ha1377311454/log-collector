@@ -32,7 +32,7 @@ func TestSendErrorLogAsWeChatMarkdownMessage(t *testing.T) {
 		if message.MsgType != "markdown" || message.Markdown.Content == "" {
 			t.Fatalf("unexpected message: %+v", message)
 		}
-		for _, expected := range []string{"### 🚨 API 日志告警", "**主机：** app-host", "**日志级别：**", "**错误类型：** <font color=\"warning\">DatabaseException</font>", "**日志来源：** application", "**日志文件：** /var/log/application.log", "**请求 ID：**", "request-a", "**日志内容**", "query failed", "\\`metric.name\\`", "\n> <font color=\"warning\">\tat com.example.QueryService.execute"} {
+		for _, expected := range []string{"### 🚨 API 日志告警", "**主机：** app-host", "**日志级别：**", "**错误类型：** <font color=\"warning\">DatabaseException</font>", "**日志来源：** application", "**进程名称：** guanyun-auth", "**进程类型：** java", "**进程 PID：** 12345", "**日志文件：** /var/log/application.log", "**请求 ID：**", "request-a", "**日志内容**", "query failed", "\\`metric.name\\`", "\n> <font color=\"warning\">\tat com.example.QueryService.execute"} {
 			if !strings.Contains(message.Markdown.Content, expected) {
 				t.Errorf("message content does not contain %q: %s", expected, message.Markdown.Content)
 			}
@@ -53,7 +53,7 @@ func TestSendErrorLogAsWeChatMarkdownMessage(t *testing.T) {
 		Body:               "ERROR - request-a - DatabaseException: query failed: SELECT `metric.name` WHERE value < 1\n\tat com.example.QueryService.execute(QueryService.java:72)",
 		SeverityText:       "ERROR",
 		Attributes:         map[string]string{"request.id": "request-a"},
-		ResourceAttributes: map[string]string{"host.name": "app-host", "log.source.rule": "application", "log.file.path": "/var/log/application.log"},
+		ResourceAttributes: map[string]string{"host.name": "app-host", "log.source.rule": "application", "log.file.path": "/var/log/application.log", "process.name": "java", "process.display_name": "guanyun-auth", "process.pid": "12345"},
 	}
 	if err := client.Send(context.Background(), record); err != nil {
 		t.Fatal(err)
@@ -83,6 +83,32 @@ func TestContentRendersConfiguredEnvironmentAboveHost(t *testing.T) {
 	hostIndex := strings.Index(content, "**主机：** 10.0.0.12")
 	if environmentIndex < 0 || hostIndex < 0 || environmentIndex >= hostIndex {
 		t.Fatalf("environment is not rendered above host: %s", content)
+	}
+}
+
+func TestContentDoesNotRenderProcessTypeAsProcessName(t *testing.T) {
+	client, err := New(config.WebhookConfig{
+		URL:              "https://example.com/webhook",
+		Timeout:          config.Duration{Duration: time.Second},
+		MaxContentLength: 4000,
+	}, logging.Nop())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	content := client.content(model.Record{
+		SeverityText: "ERROR",
+		Body:         "request failed",
+		ResourceAttributes: map[string]string{
+			processDisplayNameKey: "java",
+			processNameKey:        "java",
+		},
+	})
+	if strings.Contains(content, "**进程名称：** java") {
+		t.Fatalf("process type is rendered as process name: %s", content)
+	}
+	if !strings.Contains(content, "**进程类型：** java") {
+		t.Fatalf("process type is not rendered: %s", content)
 	}
 }
 

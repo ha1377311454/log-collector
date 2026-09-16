@@ -63,6 +63,13 @@ sources:
       comm_regex: '^java$'
       # 匹配 /proc/<pid>/cmdline；与 comm_regex 同时配置时必须同时命中。
       cmdline_regex: '(-jar|org\.springframework)'
+      # 按顺序从 cmdline 的第一个捕获组提取业务进程名；首个非空匹配生效。
+      # 提取结果写入 process.display_name，并在未显式配置时写入 service.name。
+      process_name_rules:
+        - name: spring-application-name
+          pattern: '(?:^|\s)-Dspring\.application\.name=([^\s]+)'
+        - name: executable-jar
+          pattern: '(?:^|\s)-jar\s+(?:[^\s]*/)?([^/\s]+)\.jar(?:\s|$)'
       # 进程打开的文件必须命中该正则。进程规则中此项必填。
       include_regex: '^/(opt|data|var/log)/.*\.log$'
       # 可选排除规则，优先级高于 include_regex。

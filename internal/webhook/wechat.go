@@ -34,14 +34,17 @@ type Client struct {
 }
 
 const (
-	defaultTitle   = "日志异常告警"
-	nodeIPEnv      = "NODE_IP"
-	warningOpen    = `<font color="warning">`
-	warningClose   = `</font>`
-	hostNameKey    = "host.name"
-	sourceRuleKey  = "log.source.rule"
-	logFilePathKey = "log.file.path"
-	requestIDKey   = "request.id"
+	defaultTitle          = "日志异常告警"
+	nodeIPEnv             = "NODE_IP"
+	warningOpen           = `<font color="warning">`
+	warningClose          = `</font>`
+	hostNameKey           = "host.name"
+	sourceRuleKey         = "log.source.rule"
+	logFilePathKey        = "log.file.path"
+	requestIDKey          = "request.id"
+	processNameKey        = "process.name"
+	processDisplayNameKey = "process.display_name"
+	processPIDKey         = "process.pid"
 )
 
 var markdownEscaper = strings.NewReplacer(
@@ -167,6 +170,10 @@ func (c *Client) content(record model.Record) string {
 	if timestamp.IsZero() {
 		timestamp = c.now()
 	}
+	processDisplayName := record.ResourceAttributes[processDisplayNameKey]
+	if processDisplayName == record.ResourceAttributes[processNameKey] {
+		processDisplayName = ""
+	}
 	alert := markdownAlert{
 		title: firstNonEmpty(c.title, defaultTitle),
 		fields: []alertField{
@@ -176,6 +183,9 @@ func (c *Client) content(record model.Record) string {
 			{label: "日志级别", value: record.SeverityText, highlighted: true},
 			{label: "错误类型", value: firstMatchingKeyword(record.Body, c.errorTypeKeywords), highlighted: true},
 			{label: "日志来源", value: record.ResourceAttributes[sourceRuleKey]},
+			{label: "进程名称", value: processDisplayName},
+			{label: "进程类型", value: record.ResourceAttributes[processNameKey]},
+			{label: "进程 PID", value: record.ResourceAttributes[processPIDKey]},
 			{label: "请求 ID", value: record.Attributes[requestIDKey], highlighted: true},
 			{label: "日志文件", value: record.ResourceAttributes[logFilePathKey]},
 		},

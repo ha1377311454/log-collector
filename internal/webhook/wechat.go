@@ -182,7 +182,6 @@ func (c *Client) content(record model.Record) string {
 			{label: "时间", value: timestamp.Format("2006-01-02 15:04:05")},
 			{label: "日志级别", value: record.SeverityText, highlighted: true},
 			{label: "错误类型", value: firstMatchingKeyword(record.Body, c.errorTypeKeywords), highlighted: true},
-			{label: "日志来源", value: record.ResourceAttributes[sourceRuleKey]},
 			{label: "进程名称", value: processDisplayName},
 			{label: "进程类型", value: record.ResourceAttributes[processNameKey]},
 			{label: "进程 PID", value: record.ResourceAttributes[processPIDKey]},

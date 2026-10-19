@@ -32,10 +32,13 @@ func TestSendErrorLogAsWeChatMarkdownMessage(t *testing.T) {
 		if message.MsgType != "markdown" || message.Markdown.Content == "" {
 			t.Fatalf("unexpected message: %+v", message)
 		}
-		for _, expected := range []string{"### 🚨 API 日志告警", "**主机：** app-host", "**日志级别：**", "**错误类型：** <font color=\"warning\">DatabaseException</font>", "**日志来源：** application", "**进程名称：** guanyun-auth", "**进程类型：** java", "**进程 PID：** 12345", "**日志文件：** /var/log/application.log", "**请求 ID：**", "request-a", "**日志内容**", "query failed", "\\`metric.name\\`", "\n> <font color=\"warning\">\tat com.example.QueryService.execute"} {
+		for _, expected := range []string{"### 🚨 API 日志告警", "**主机：** app-host", "**日志级别：**", "**错误类型：** <font color=\"warning\">DatabaseException</font>", "**进程名称：** guanyun-auth", "**进程类型：** java", "**进程 PID：** 12345", "**日志文件：** /var/log/application.log", "**请求 ID：**", "request-a", "**日志内容**", "query failed", "\\`metric.name\\`", "\n> <font color=\"warning\">\tat com.example.QueryService.execute"} {
 			if !strings.Contains(message.Markdown.Content, expected) {
 				t.Errorf("message content does not contain %q: %s", expected, message.Markdown.Content)
 			}
+		}
+		if strings.Contains(message.Markdown.Content, "**日志来源：**") {
+			t.Errorf("message unexpectedly contains log source: %s", message.Markdown.Content)
 		}
 		if strings.Contains(message.Markdown.Content, "<br>") || strings.Contains(message.Markdown.Content, "&#39;") {
 			t.Errorf("message contains unwanted HTML formatting: %s", message.Markdown.Content)

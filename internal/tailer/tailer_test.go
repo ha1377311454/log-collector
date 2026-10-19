@@ -75,6 +75,8 @@ func TestParseSeverity(t *testing.T) {
 		{"time=2026-08-24T10:00:00Z level=warning msg=slow", "WARN", 13},
 		{"ERROR request failed\n\tat demo.Service.call(Service.java:10)", "ERROR", 17},
 		{"panic: unrecoverable", "FATAL", 21},
+		{"09:43:51.021 - c.t.t.a.h.HyperDetector M:alert L:96- T:[http-nio-11511-exec-10] WARN - alert with an unusable HyperDetector", "WARN", 13},
+		{"ALERT service is unavailable", "FATAL", 21},
 		{"request completed successfully", "", 0},
 	}
 	for _, tt := range tests {

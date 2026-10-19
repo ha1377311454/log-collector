@@ -380,11 +380,22 @@ func parseSeverity(body string) (string, int32) {
 	if index := strings.IndexByte(firstLine, '\n'); index >= 0 {
 		firstLine = firstLine[:index]
 	}
-	match := severityPattern.FindStringSubmatch(firstLine)
-	if len(match) < 2 {
+	var level string
+	for _, match := range severityPattern.FindAllStringSubmatchIndex(firstLine, -1) {
+		levelStart, levelEnd := match[2], match[3]
+		// Tingyun Java logs use M:<method> for the source method. A method such
+		// as M:alert is metadata, not the log severity; continue looking for the
+		// real level later in the line.
+		if levelStart >= 2 && strings.EqualFold(firstLine[levelStart-2:levelStart], "M:") {
+			continue
+		}
+		level = firstLine[levelStart:levelEnd]
+		break
+	}
+	if level == "" {
 		return "", 0
 	}
-	switch strings.ToUpper(match[1]) {
+	switch strings.ToUpper(level) {
 	case "TRACE":
 		return "TRACE", 1
 	case "DEBUG":
